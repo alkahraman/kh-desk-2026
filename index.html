@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نظام المبيعات</title>
+<style>
+:root{--ink:#17252a;--ac:#0f6b5c;--bg:#eceff0;--c:#fff;--ln:#cfd6d8;--mu:#5f6f73;--rd:#b42318}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--c);border-bottom:1px solid var(--ln)}
+main{padding:12px;max-width:720px;margin:auto}
+section{display:none}section.on{display:block}
+button,input{font:inherit;padding:10px 12px;border-radius:6px;border:1px solid var(--ln);background:#fff;color:var(--ink)}
+input{width:100%;margin:4px 0}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer}
+button.s,nav button{background:#e1e6e7;color:var(--ink);white-space:nowrap}
+nav button.on{background:var(--ac);color:#fff}
+button.d{background:var(--rd)}
+button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offset:1px}
+.card{background:var(--c);border:1px solid var(--ln);border-radius:6px;padding:10px;margin:8px 0}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.f0{flex:0 0 auto}.sp{justify-content:space-between}
+.mu{color:var(--mu);font-size:14px}
+.tot{font-size:28px;font-weight:700}
+#reader{max-width:420px;margin:8px auto}
+#mod{position:fixed;inset:0;background:#000a;padding:16px;overflow:auto;z-index:9}
+#mod .card{max-width:360px;margin:5vh auto}
+#toast{position:fixed;bottom:16px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:6px;text-align:center;z-index:10}
+#print{display:none}
+.lbs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.lb{border:1px dashed #999;padding:4px;text-align:center;font-size:11px;break-inside:avoid;color:#000}
+.lb svg{max-width:100%;height:auto}
+@media print{body>*:not(#print){display:none!important}#print{display:block;color:#000}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+</head>
+<body>
+<div id="lg" style="max-width:320px;margin:18vh auto;padding:16px">
+  <h2>تسجيل الدخول</h2>
+  <input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري (PIN)">
+  <button id="go" style="width:100%;margin-top:8px">دخول</button>
+  <p id="le" class="mu"></p>
+</div>
+
+<div id="app" hidden>
+<header><b id="who"></b><span><span id="st" class="mu" style="color:#f2b705"></span> <button class="s" onclick="logout()">خروج</button></span></header>
+<nav id="nav"></nav>
+<main>
+<section id="v_sell">
+  <div class="row"><input id="q" placeholder="امسح الباركود أو اكتب اسم المنتج" autocomplete="off"><button class="f0" id="cb" onclick="cam()">كاميرا</button></div>
+  <div id="reader"></div><div id="res"></div><div id="cart"></div>
+  <div class="card row sp"><span>الإجمالي</span><span class="tot" id="tot">0</span></div>
+  <button style="width:100%" onclick="doSell()">إتمام البيع</button>
+</section>
+
+<section id="v_inv"><div id="invl"></div></section>
+
+<section id="v_prod">
+  <div class="row"><input id="ps" placeholder="بحث بالاسم أو الرمز" oninput="drawProds()"><button class="f0" onclick="edit()">منتج جديد</button><button class="f0 s" onclick="labels()">طباعة ملصقات</button></div>
+  <div id="pf" class="card" hidden>
+    <input id="f_code" disabled placeholder="الرمز (تلقائي)">
+    <input id="f_name" placeholder="اسم المنتج">
+    <input id="f_price" type="number" placeholder="سعر البيع (ل.س)">
+    <input id="f_cost" type="number" placeholder="سعر التكلفة (ل.س)">
+    <input id="f_qty" type="number" placeholder="الكمية الحالية">
+    <input id="f_barcode" placeholder="باركود المصنع (إن وُجد — يُترك فارغًا لإنشاء ملصق خاص)">
+    <div class="row"><button onclick="saveP()">حفظ</button><button class="s" onclick="$('pf').hidden=true">إغلاق</button></div>
+  </div>
+  <div id="pl"></div>
+</section>
+
+<section id="v_rec">
+  <input id="rp" list="dl" placeholder="امسح الباركود أو اختر المنتج"><datalist id="dl"></datalist>
+  <input id="rq" type="number" placeholder="الكمية الواردة">
+  <input id="rc" type="number" placeholder="سعر التكلفة الجديد (اختياري)">
+  <button style="width:100%" onclick="recv()">تسجيل الاستلام</button>
+</section>
+
+<section id="v_rep"><div id="repo"></div></section>
+</main>
+</div>
+
+<div id="mod" hidden></div>
+<div id="print"></div>
+<div id="toast" hidden></div>
+
+<script>
+const STORE='اسم المحل';            // يظهر على الفاتورة
+let API=localStorage.api;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('en-US')+' ل.س';
+const S={pin:sessionStorage.pin,role:'',name:'',prods:JSON.parse(localStorage.prods||'[]'),cart:[],done:{}};
+const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)};
+
+async function api(a,d){
+  const r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({pin:S.pin,a},d))});
+  const j=await r.json();
+  if(j.err){const e=new Error(j.err);e.srv=1;throw e}
+  return j;
+}
+
+async function login(pin){
+  if(!API){API=prompt('الصق رابط Apps Script (Web app URL)');if(!API)return;localStorage.api=API}
+  S.pin=pin;
+  try{const u=await api('login');S.role=u.role;S.name=u.name;sessionStorage.pin=pin;start()}
+  catch(e){$('le').textContent=e.srv?e.message:'تعذر الاتصال بالخادم'}
+}
+$('go').onclick=()=>login($('pin').value.trim());
+$('pin').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+function logout(){sessionStorage.clear();location.reload()}
+
+function start(){
+  $('lg').hidden=true;$('app').hidden=false;$('who').textContent=S.name;
+  const T=[['sell','بيع'],['inv','الفواتير']];
+  if(S.role==='admin')T.push(['prod','المنتجات'],['rec','استلام بضاعة'],['rep','التقارير']);
+  $('nav').innerHTML=T.map(t=>`<button id="n_${t[0]}" onclick="show('${t[0]}')">${t[1]}</button>`).join('');
+  show('sell');loadProds();flush();
+  setInterval(loadProds,180000);addEventListener('online',flush);
+}
+function show(id){
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v_'+id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id==='n_'+id));
+  if(id==='inv')loadInv();if(id==='prod')drawProds();if(id==='rep')loadRep();
+  if(id==='sell')$('q').focus();
+}
+
+async function loadProds(){
+  try{const r=await api('products');S.prods=r.p;localStorage.prods=JSON.stringify(r.p)}catch(e){}
+  if(S.role==='admin'){drawProds();$('dl').innerHTML=S.prods.map(p=>`<option value="${p.code} - ${esc(p.name)}">`).join('')}
+}
+const find=t=>S.prods.find(p=>String(p.code)===t||(p.barcode&&String(p.barcode)===t));
+
+/* ---------- البيع ---------- */
+function beep(){try{const a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>{o.stop();a.close()},90);navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
+function add(p){const c=S.cart.find(x=>x.code===p.code);c?c.qty++:S.cart.push({code:p.code,name:p.name,price:p.price,qty:1});beep();drawCart()}
+function pick(code){add(S.prods.find(p=>p.code==code));$('q').value='';$('res').innerHTML=''}
+$('q').onkeydown=e=>{if(e.key!=='Enter')return;const t=e.target.value.trim(),p=t&&find(t);if(p){add(p);e.target.value='';$('res').innerHTML=''}else if(t)toast('لا يوجد منتج بهذا الرمز')};
+$('q').oninput=e=>{const t=e.target.value.trim();
+  $('res').innerHTML=t.length<2?'':S.prods.filter(p=>p.name.includes(t)||String(p.code).startsWith(t)).slice(0,6)
+  .map(p=>`<div class="card row sp" onclick="pick(${p.code})"><span>${esc(p.name)}</span><b class="f0">${fmt(p.price)}</b></div>`).join('')};
+function drawCart(){let t=0;
+  $('cart').innerHTML=S.cart.map((c,i)=>{t+=c.qty*c.price;
+    return `<div class="card"><div class="row sp"><b>${esc(c.name)}</b><span class="f0">${fmt(c.qty*c.price)}</span></div>
+    <div class="row"><button class="s" onclick="qty(${i},-1)">−</button><span style="text-align:center">${c.qty}</span><button class="s" onclick="qty(${i},1)">+</button><button class="d" onclick="S.cart.splice(${i},1);drawCart()">حذف</button></div></div>`}).join('');
+  $('tot').textContent=fmt(t)}
+function qty(i,d){S.cart[i].qty+=d;if(S.cart[i].qty<1)S.cart.splice(i,1);drawCart()}
+
+let sc,last='',lt=0;
+async function cam(){
+  if(sc){await sc.stop();sc=null;$('reader').innerHTML='';$('cb').textContent='كاميرا';return}
+  const F=Html5QrcodeSupportedFormats;
+  sc=new Html5Qrcode('reader',{formatsToSupport:[F.CODE_128,F.QR_CODE,F.EAN_13,F.EAN_8,F.UPC_A,F.CODE_39],verbose:false});
+  try{
+    await sc.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},t=>{
+      const n=Date.now(),dup=t===last&&n-lt<2000;last=t;lt=n;if(dup)return;   // نفس المنتج أمام الكاميرا لا يُضاف مرتين
+      const p=find(t);p?add(p):toast('رمز غير معروف: '+t)});
+    $('cb').textContent='إيقاف';
+  }catch(e){toast('تعذر فتح الكاميرا (تأكد من الإذن وأن الصفحة https)');sc=null}
+}
+
+async function doSell(){
+  if(!S.cart.length)return;
+  const r={cid:Date.now()+'-'+Math.random().toString(36).slice(2,7),date:new Date().toISOString(),user:S.name,
+    items:S.cart.map(c=>({code:c.code,qty:c.qty})),lines:S.cart.map(c=>({name:c.name,qty:c.qty,price:c.price})),
+    total:S.cart.reduce((s,c)=>s+c.qty*c.price,0)};
+  const q=JSON.parse(localStorage.q||'[]');q.push(r);localStorage.q=JSON.stringify(q);
+  S.cart=[];drawCart();await flush();receipt(r);
+}
+let busy=0;
+async function flush(){
+  if(busy)return;busy=1;
+  for(;;){
+    const q=JSON.parse(localStorage.q||'[]');if(!q.length)break;const r=q[0];
+    try{const j=await api('sale',{cid:r.cid,items:r.items});S.done[r.cid]=j.no}
+    catch(e){if(!e.srv)break;toast('رُفضت فاتورة: '+e.message)}
+    const q2=JSON.parse(localStorage.q);q2.shift();localStorage.q=JSON.stringify(q2);
+  }
+  const n=JSON.parse(localStorage.q||'[]').length;$('st').textContent=n?'بانتظار الإرسال: '+n:'';
+  busy=0;loadProds();
+}
+function receipt(r){
+  const no=S.done[r.cid];
+  const h=`<div style="text-align:center"><b>${esc(STORE)}</b><br>${no?'فاتورة رقم '+no:'بانتظار الإرسال'}<br>${new Date(r.date).toLocaleString('ar-SY')}<br>${esc(r.user)}</div><hr>`
+   +r.lines.map(l=>`<div class="row sp"><span>${esc(l.name)} × ${l.qty}</span><span class="f0">${fmt(l.qty*l.price)}</span></div>`).join('')
+   +`<hr><div class="row sp"><b>الإجمالي</b><b class="f0">${fmt(r.total)}</b></div>`;
+  $('print').innerHTML=h;
+  $('mod').innerHTML=`<div class="card">${h}<div class="row"><button onclick="window.print()">طباعة</button><button class="s" onclick="$('mod').hidden=true">إغلاق</button></div></div>`;
+  $('mod').hidden=false;
+}
+
+/* ---------- الفواتير ---------- */
+async function loadInv(){
+  $('invl').innerHTML='<p class="mu">جارٍ التحميل…</p>';
+  try{const j=await api('invoices');
+    $('invl').innerHTML=j.inv.map(i=>`<div class="card"><div class="row sp"><b>فاتورة ${i.no}${i.status==='void'?' (ملغاة)':''}</b><span class="f0">${fmt(i.total)}</span></div>
+    <div class="mu">${new Date(i.date).toLocaleString('ar-SY')} — ${esc(i.user)}</div>
+    <div class="mu">${i.items.map(x=>esc(x.name)+' × '+x.qty).join('، ')}</div>
+    ${S.role==='admin'&&i.status==='ok'?`<button class="d" onclick="voidInv(${i.no})">إلغاء الفاتورة</button>`:''}</div>`).join('')||'<p class="mu">لا توجد فواتير بعد.</p>'}
+  catch(e){$('invl').innerHTML='<p class="mu">تعذر التحميل. تحقق من الاتصال.</p>'}
+}
+async function voidInv(n){if(!confirm('إلغاء الفاتورة '+n+' وإرجاع الكميات للمخزون؟'))return;
+  try{await api('void',{no:n});loadInv();loadProds()}catch(e){toast(e.message)}}
+
+/* ---------- المنتجات (مدير) ---------- */
+const flt=()=>{const t=$('ps').value.trim();return S.prods.filter(p=>!t||p.name.includes(t)||String(p.code).startsWith(t))};
+function drawProds(){if(S.role!=='admin')return;
+  $('pl').innerHTML=flt().slice(0,80).map(p=>`<div class="card" onclick="edit(${p.code})"><div class="row sp"><b>${esc(p.name)}</b><span class="f0 mu">رمز ${p.code}</span></div>
+  <div class="mu">بيع ${fmt(p.price)} — تكلفة ${fmt(p.cost)} — مخزون ${p.qty}</div></div>`).join('')}
+function edit(c){const p=c?S.prods.find(x=>x.code==c):{};$('pf').hidden=false;
+  ['code','name','price','cost','qty','barcode'].forEach(k=>$('f_'+k).value=p[k]==null?'':p[k]);$('f_qty').disabled=!!c}
+async function saveP(){
+  const p={};['code','name','price','cost','qty','barcode'].forEach(k=>p[k]=$('f_'+k).value.trim());
+  if(!p.name||!(+p.price>0))return toast('اسم المنتج وسعر البيع مطلوبان');
+  try{const j=await api('save',{p});$('pf').hidden=true;await loadProds();toast('تم الحفظ — رمز المنتج '+j.code)}catch(e){toast(e.message)}}
+function labels(){
+  const n=+prompt('كم ملصقًا لكل منتج؟',1)||1,L=flt().filter(p=>!p.barcode);
+  if(!L.length)return toast('لا توجد منتجات تحتاج ملصقًا');
+  $('print').innerHTML='<div class="lbs">'+L.map(p=>`<div class="lb"><svg data-c="${p.code}"></svg><div>${esc(p.name)}</div></div>`.repeat(n)).join('')+'</div>';
+  $('print').querySelectorAll('svg').forEach(s=>JsBarcode(s,String(s.dataset.c),{format:'CODE128',height:40,width:2,fontSize:12,margin:0}));
+  setTimeout(()=>window.print(),150)}
+
+/* ---------- استلام البضاعة ---------- */
+async function recv(){
+  const p=find($('rp').value.trim().split(' - ')[0]),qy=+$('rq').value;
+  if(!p)return toast('اختر منتجًا صحيحًا');if(!(qy>0))return toast('أدخل الكمية');
+  try{const j=await api('receive',{code:p.code,qty:qy,cost:$('rc').value});
+    toast('تم. المخزون الآن '+j.qty);['rp','rq','rc'].forEach(i=>$(i).value='');loadProds()}catch(e){toast(e.message)}}
+
+/* ---------- التقارير ---------- */
+async function loadRep(){
+  try{const j=await api('report'),T=j.T,b=(t,x)=>`<div class="card"><b>${t}</b><div>${x.n} فاتورة</div><div>مبيعات: ${fmt(x.s)}</div><div>ربح تقريبي: ${fmt(x.p)}</div></div>`;
+    $('repo').innerHTML=b('اليوم',T.d)+b('هذا الشهر',T.m)
+    +`<div class="card"><b>الأكثر مبيعًا هذا الشهر</b>${j.top.map(x=>`<div class="row sp"><span>${esc(x[0])}</span><span class="f0">${x[1]}</span></div>`).join('')||'<div class="mu">لا بيانات</div>'}</div>`
+    +`<div class="card"><b>مخزون منخفض (3 أو أقل)</b>${j.low.map(x=>`<div class="row sp"><span>${esc(x[0])}</span><span class="f0">${x[1]}</span></div>`).join('')||'<div class="mu">لا شيء</div>'}</div>`}
+  catch(e){$('repo').innerHTML='<p class="mu">تعذر تحميل التقرير.</p>'}}
+
+if(S.pin&&API)login(S.pin);
+</script>
+</body>
+</html>
