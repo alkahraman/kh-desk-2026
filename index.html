@@ -58,7 +58,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offse
 <section id="v_inv"><div id="invl"></div></section>
 
 <section id="v_prod">
-  <div class="row"><input id="ps" placeholder="بحث بالاسم أو الرمز" oninput="drawProds()"><button class="f0" onclick="edit()">منتج جديد</button><button class="f0 s" onclick="labels()">طباعة ملصقات</button></div>
+  <div class="row"><input id="ps" placeholder="بحث بالاسم أو الرمز" oninput="drawProds()"><button class="f0" onclick="edit()">منتج جديد</button><button class="f0 s" onclick="labels()">طباعة ملصقات</button><button class="f0 s" onclick="syncNow()">مزامنة المتجر</button></div>
   <div id="pf" class="card" hidden>
     <input id="f_code" disabled placeholder="الرمز (تلقائي)">
     <input id="f_name" placeholder="اسم المنتج">
@@ -215,6 +215,7 @@ async function saveP(){
   const p={};['code','name','price','cost','qty','barcode'].forEach(k=>p[k]=$('f_'+k).value.trim());
   if(!p.name||!(+p.price>0))return toast('اسم المنتج وسعر البيع مطلوبان');
   try{const j=await api('save',{p});$('pf').hidden=true;await loadProds();toast('تم الحفظ — رمز المنتج '+j.code)}catch(e){toast(e.message)}}
+async function syncNow(){try{const j=await api('sync');await loadProds();toast('أُضيف '+j.added+' منتج، وتحدّث '+j.upd)}catch(e){toast(e.message)}}
 function labels(){
   const n=+prompt('كم ملصقًا لكل منتج؟',1)||1,L=flt().filter(p=>!p.barcode);
   if(!L.length)return toast('لا توجد منتجات تحتاج ملصقًا');
