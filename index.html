@@ -12,13 +12,14 @@ header{background:var(--ink);color:#fff;padding:10px 14px;display:flex;justify-c
 nav{display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--c);border-bottom:1px solid var(--ln)}
 main{padding:12px;max-width:720px;margin:auto}
 section{display:none}section.on{display:block}
-button,input{font:inherit;padding:10px 12px;border-radius:6px;border:1px solid var(--ln);background:#fff;color:var(--ink)}
-input{width:100%;margin:4px 0}
+button,input,select{font:inherit;padding:10px 12px;border-radius:6px;border:1px solid var(--ln);background:#fff;color:var(--ink)}
+input,select{width:100%;margin:4px 0}
+label{display:block;font-size:14px;color:var(--mu);margin-top:8px}
 button{background:var(--ac);color:#fff;border:0;cursor:pointer}
 button.s,nav button{background:#e1e6e7;color:var(--ink);white-space:nowrap}
 nav button.on{background:var(--ac);color:#fff}
 button.d{background:var(--rd)}
-button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offset:1px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f2b705;outline-offset:1px}
 .card{background:var(--c);border:1px solid var(--ln);border-radius:6px;padding:10px;margin:8px 0}
 .row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.f0{flex:0 0 auto}.sp{justify-content:space-between}
 .mu{color:var(--mu);font-size:14px}
@@ -59,8 +60,22 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offse
 
 <section id="v_inv"><div id="invl"></div></section>
 
+<section id="v_exp">
+  <div class="card">
+    <label for="e_type">نوع الحركة</label>
+    <select id="e_type" onchange="$('e_whow').hidden=this.value!=='adv'"><option value="exp">مصروف للمحل</option><option value="adv">سلفة موظف</option></select>
+    <div id="e_whow" hidden><label for="e_who">اسم الموظف</label><input id="e_who"></div>
+    <label for="e_amt">المبلغ المسحوب من الدرج (ل.س)</label>
+    <input id="e_amt" type="number" inputmode="numeric">
+    <label for="e_why">السبب</label>
+    <input id="e_why" placeholder="مثال: شراء معطر جو للمحل">
+    <button style="width:100%;margin-top:10px" onclick="addExp()">تسجيل السحب</button>
+  </div>
+  <div id="expl"></div>
+</section>
+
 <section id="v_prod">
-  <div class="row"><input id="ps" placeholder="بحث بالاسم أو الرمز" oninput="drawProds()"><button class="f0" onclick="edit()">منتج جديد</button><button class="f0 s" onclick="labels()">طباعة ملصقات</button><button class="f0 s" onclick="syncNow()">مزامنة المتجر</button></div>
+  <div class="row"><input id="ps" placeholder="بحث بالاسم أو الرمز" oninput="drawProds()"><button class="f0" onclick="edit()">منتج جديد</button><button class="f0 s" onclick="printLabels()">طباعة ملصقات</button><button class="f0 s" onclick="syncNow()">مزامنة المتجر</button></div>
   <div id="pf" class="card" hidden>
     <input id="f_code" disabled placeholder="الرمز (تلقائي)">
     <input id="f_name" placeholder="اسم المنتج">
@@ -116,7 +131,7 @@ function logout(){sessionStorage.clear();location.reload()}
 
 function start(){
   $('lg').hidden=true;$('app').hidden=false;$('who').textContent=S.name;
-  const T=[['sell','بيع'],['inv','الفواتير']];
+  const T=[['sell','بيع'],['inv','الفواتير'],['exp','النفقات']];
   if(S.role==='admin')T.push(['prod','المنتجات'],['rec','استلام بضاعة'],['rep','التقارير']);
   $('nav').innerHTML=T.map(t=>`<button id="n_${t[0]}" onclick="show('${t[0]}')">${t[1]}</button>`).join('');
   show('sell');loadProds();flush();
@@ -125,7 +140,7 @@ function start(){
 function show(id){
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v_'+id));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id==='n_'+id));
-  if(id==='inv')loadInv();if(id==='prod')drawProds();if(id==='rep')loadRep();
+  if(id==='inv')loadInv();if(id==='exp')loadExp();if(id==='prod')drawProds();if(id==='rep')loadRep();
   if(id==='sell')$('q').focus();
 }
 
@@ -206,6 +221,30 @@ async function loadInv(){
 async function voidInv(n){if(!confirm('إلغاء الفاتورة '+n+' وإرجاع الكميات للمخزون؟'))return;
   try{await api('void',{no:n});loadInv();loadProds()}catch(e){toast(e.message)}}
 
+/* ---------- النفقات ---------- */
+async function addExp(){
+  const amount=+$('e_amt').value,reason=$('e_why').value.trim(),type=$('e_type').value,who=$('e_who').value.trim();
+  if(!(amount>0))return toast('أدخل المبلغ');
+  if(!reason)return toast('اكتب السبب');
+  if(type==='adv'&&!who)return toast('اكتب اسم الموظف');
+  if(!confirm('تسجيل سحب '+fmt(amount)+' من الدرج؟\n'+reason))return;
+  if(addExp.b)return;addExp.b=1;
+  const cid=addExp.cid||(addExp.cid=Date.now()+'-'+Math.random().toString(36).slice(2,7));
+  try{await api('addExp',{amount,reason,type,who,cid});addExp.cid=null;
+    ['e_amt','e_why','e_who'].forEach(i=>$(i).value='');toast('تم تسجيل السحب');loadExp()}
+  catch(e){toast(e.srv?e.message:'تعذر الاتصال. لم تُسجَّل النفقة، حاول مرة أخرى',6000)}
+  addExp.b=0;
+}
+async function loadExp(){
+  $('expl').innerHTML='<p class="mu">جارٍ التحميل…</p>';
+  try{const j=await api('expenses');
+    $('expl').innerHTML=j.exp.map(x=>`<div class="card"><div class="row sp"><b>${x.type==='adv'?'سلفة — '+esc(x.who):'مصروف'}${x.status==='void'?' (ملغاة)':''}</b><span class="f0">${fmt(x.amount)}</span></div>
+    <div>${esc(x.reason)}</div><div class="mu">${new Date(x.date).toLocaleString('ar-SY')} — ${esc(x.user)}</div>
+    ${S.role==='admin'&&x.status==='ok'?`<button class="d" onclick="voidExp(${x.no})">إلغاء</button>`:''}</div>`).join('')||'<p class="mu">لا توجد حركات.</p>'}
+  catch(e){$('expl').innerHTML='<p class="mu">تعذر التحميل. تحقق من الاتصال.</p>'}
+}
+async function voidExp(n){if(!confirm('إلغاء هذه النفقة؟'))return;try{await api('voidExp',{no:n});loadExp()}catch(e){toast(e.message)}}
+
 /* ---------- المنتجات (مدير) ---------- */
 const flt=()=>{const t=$('ps').value.trim();return S.prods.filter(p=>!t||p.name.includes(t)||String(p.code).startsWith(t))};
 function drawProds(){if(S.role!=='admin')return;
@@ -218,7 +257,7 @@ async function saveP(){
   if(!p.name||!(+p.price>0))return toast('اسم المنتج وسعر البيع مطلوبان');
   try{const j=await api('save',{p});$('pf').hidden=true;await loadProds();toast('تم الحفظ — رمز المنتج '+j.code)}catch(e){toast(e.message)}}
 async function syncNow(){toast('جارٍ المزامنة… قد تستغرق عدة ثوانٍ',90000);try{const j=await api('sync');await loadProds();toast('تمت المزامنة: أُضيف '+j.added+' منتج، وتحدّث '+j.upd,7000)}catch(e){toast('فشلت المزامنة: '+e.message,12000)}}
-function labels(){
+function printLabels(){
   if(typeof JsBarcode==='undefined')return toast('مكتبة الباركود لم تُحمَّل. تأكد من الإنترنت ثم حدّث الصفحة',9000);
   const n=+prompt('كم ملصقًا لكل منتج؟',1)||1,L=flt().filter(p=>!p.barcode);
   if(!L.length)return toast('لا توجد منتجات تحتاج ملصقًا');
@@ -235,9 +274,10 @@ async function recv(){
 
 /* ---------- التقارير ---------- */
 async function loadRep(){
-  try{const j=await api('report'),T=j.T,b=(t,x)=>`<div class="card"><b>${t}</b><div>${x.n} فاتورة</div><div>مبيعات: ${fmt(x.s)}</div><div>ربح تقريبي: ${fmt(x.p)}</div></div>`;
+  try{const j=await api('report'),T=j.T,b=(t,x)=>`<div class="card"><b>${t}</b><div>${x.n} فاتورة</div><div>مبيعات: ${fmt(x.s)}</div><div>ربح تقريبي: ${fmt(x.p)}</div><div>مصاريف: ${fmt(x.e)}</div><div>سلف موظفين: ${fmt(x.a)}</div><div>ربح بعد المصاريف: ${fmt(x.p-x.e)}</div><div><b>صافي الدرج: ${fmt(x.s-x.e-x.a)}</b></div></div>`;
     $('repo').innerHTML=b('اليوم',T.d)+b('هذا الشهر',T.m)
     +`<div class="card"><b>الأكثر مبيعًا هذا الشهر</b>${j.top.map(x=>`<div class="row sp"><span>${esc(x[0])}</span><span class="f0">${x[1]}</span></div>`).join('')||'<div class="mu">لا بيانات</div>'}</div>`
+    +`<div class="card"><b>سلف الموظفين هذا الشهر</b>${(j.adv||[]).map(x=>`<div class="row sp"><span>${esc(x[0])}</span><span class="f0">${fmt(x[1])}</span></div>`).join('')||'<div class="mu">لا شيء</div>'}</div>`
     +`<div class="card"><b>مخزون منخفض (3 أو أقل)</b>${j.low.map(x=>`<div class="row sp"><span>${esc(x[0])}</span><span class="f0">${x[1]}</span></div>`).join('')||'<div class="mu">لا شيء</div>'}</div>`}
   catch(e){$('repo').innerHTML='<p class="mu">تعذر تحميل التقرير.</p>'}}
 
