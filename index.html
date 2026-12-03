@@ -35,6 +35,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offse
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script>window.JsBarcode||document.write('<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"><\/script>')</script>
+<script>window.Html5Qrcode||document.write('<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"><\/script>')</script>
 </head>
 <body>
 <div id="lg" style="max-width:320px;margin:18vh auto;padding:16px">
@@ -93,7 +95,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('en-US')+' ل.س';
 const S={pin:sessionStorage.pin,role:'',name:'',prods:JSON.parse(localStorage.prods||'[]'),cart:[],done:{}};
-const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)};
+const toast=(m,ms)=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,ms||2600)};
 
 async function api(a,d){
   const r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({pin:S.pin,a},d))});
@@ -215,8 +217,9 @@ async function saveP(){
   const p={};['code','name','price','cost','qty','barcode'].forEach(k=>p[k]=$('f_'+k).value.trim());
   if(!p.name||!(+p.price>0))return toast('اسم المنتج وسعر البيع مطلوبان');
   try{const j=await api('save',{p});$('pf').hidden=true;await loadProds();toast('تم الحفظ — رمز المنتج '+j.code)}catch(e){toast(e.message)}}
-async function syncNow(){try{const j=await api('sync');await loadProds();toast('أُضيف '+j.added+' منتج، وتحدّث '+j.upd)}catch(e){toast(e.message)}}
+async function syncNow(){toast('جارٍ المزامنة… قد تستغرق عدة ثوانٍ',90000);try{const j=await api('sync');await loadProds();toast('تمت المزامنة: أُضيف '+j.added+' منتج، وتحدّث '+j.upd,7000)}catch(e){toast('فشلت المزامنة: '+e.message,12000)}}
 function labels(){
+  if(typeof JsBarcode==='undefined')return toast('مكتبة الباركود لم تُحمَّل. تأكد من الإنترنت ثم حدّث الصفحة',9000);
   const n=+prompt('كم ملصقًا لكل منتج؟',1)||1,L=flt().filter(p=>!p.barcode);
   if(!L.length)return toast('لا توجد منتجات تحتاج ملصقًا');
   $('print').innerHTML='<div class="lbs">'+L.map(p=>`<div class="lb"><svg data-c="${p.code}"></svg><div>${esc(p.name)}</div></div>`.repeat(n)).join('')+'</div>';
